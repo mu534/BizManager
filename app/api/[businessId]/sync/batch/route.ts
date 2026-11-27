@@ -223,7 +223,7 @@ async function processSaleOperation(
     accountId: payload.accountId,
     customerId: payload.customerId,
     creditAmountMinor: payload.creditAmountMinor ?? 0,
-    notes: payload.notes,
+    notes: payload.notes ?? undefined,
     syncOperationId: op.syncOperationId,
   };
 
@@ -297,7 +297,7 @@ async function processExpenseOperation(
     categoryId: payload.categoryId,
     accountId: payload.accountId,
     amount: payload.amount,
-    description: payload.description,
+    description: payload.description ?? undefined,
     expenseDate: payload.expenseDate,
     syncOperationId: op.syncOperationId,
   };
@@ -364,7 +364,7 @@ async function processInventoryOperation(
   const base = {
     productId: payload.productId,
     branchId,
-    notes: payload.notes,
+    notes: payload.notes ?? undefined,
     syncOperationId: op.syncOperationId,
   };
 
