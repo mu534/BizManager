@@ -81,7 +81,8 @@ function buildGroups(pendingPayments: number, openTickets: number): NavGroup[] {
   return [
     {
       title: "Overview",
-      items: [{ href: "/admin", label: "Overview", Icon: IconDashboard }],
+      roles: ["SUPER_ADMIN"],
+      items: [{ href: "/admin", label: "Overview", Icon: IconDashboard, roles: ["SUPER_ADMIN"] }],
     },
     {
       title: "Customer Management",

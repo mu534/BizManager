@@ -16,7 +16,7 @@ import { StatusBadge } from "@components/admin/StatusBadge";
 export const instant = false;
 
 export default async function AdminOverview() {
-  await adminPageGuard();
+  await adminPageGuard(["SUPER_ADMIN"]);
   const m = await getPlatformMetrics();
 
   // Additional queries for the redesigned overview
