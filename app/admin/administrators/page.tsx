@@ -13,6 +13,8 @@ import {
 } from "@components/ui/primitives";
 import { AdminEmptyState } from "@components/admin/AdminEmptyState";
 import { formatDate, formatDateTime } from "@components/ui/format";
+import { GrantAccessForm } from "./GrantAccessForm";
+import { ChangeRoleSelect, RevokeButton } from "./AdminGrantControls";
 
 export const metadata: Metadata = { title: "Administrators" };
 export const instant = false;
@@ -30,7 +32,7 @@ const ROLE_TONE: Record<string, "brand" | "info" | "neutral"> = {
 };
 
 export default async function AdminAdministratorsPage() {
-  await adminPageGuard(["SUPER_ADMIN"]);
+  const admin = await adminPageGuard(["SUPER_ADMIN"]);
 
   const grants = await prisma.platformAdmin.findMany({
     orderBy: [{ revokedAt: "asc" }, { createdAt: "asc" }],
@@ -50,7 +52,7 @@ export default async function AdminAdministratorsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Administrators"
-        description="Platform console operator grants. Grants are managed directly in the database — contact a super admin."
+        description="Platform console operator grants"
       />
 
       {/* Active grants */}
@@ -70,25 +72,47 @@ export default async function AdminAdministratorsPage() {
                   <Th>Email</Th>
                   <Th>Role</Th>
                   <Th>Granted</Th>
+                  <Th>Change role</Th>
+                  <Th>Actions</Th>
                 </tr>
               </thead>
               <tbody>
-                {active.map((g) => (
-                  <tr key={g.id} className="hover:bg-ink-50">
-                    <Td className="font-medium text-ink-900">{g.user.name}</Td>
-                    <Td className="text-ink-600">{g.user.email ?? "—"}</Td>
-                    <Td>
-                      <Badge tone={ROLE_TONE[g.role] ?? "neutral"}>
-                        {ROLE_LABEL[g.role] ?? g.role}
-                      </Badge>
-                    </Td>
-                    <Td className="text-ink-500">{formatDate(g.createdAt)}</Td>
-                  </tr>
-                ))}
+                {active.map((g) => {
+                  const isSelf = g.user.id === admin.userId;
+                  return (
+                    <tr key={g.id} className="hover:bg-ink-50">
+                      <Td className="font-medium text-ink-900">{g.user.name}</Td>
+                      <Td className="text-ink-600">{g.user.email ?? "—"}</Td>
+                      <Td>
+                        <Badge tone={ROLE_TONE[g.role] ?? "neutral"}>
+                          {ROLE_LABEL[g.role] ?? g.role}
+                        </Badge>
+                      </Td>
+                      <Td className="text-ink-500">{formatDate(g.createdAt)}</Td>
+                      <Td>
+                        {isSelf ? (
+                          <span className="text-sm text-ink-400">(you)</span>
+                        ) : (
+                          <ChangeRoleSelect grantId={g.id} currentRole={g.role} />
+                        )}
+                      </Td>
+                      <Td>
+                        {isSelf ? (
+                          <span className="text-sm text-ink-400">—</span>
+                        ) : (
+                          <RevokeButton grantId={g.id} />
+                        )}
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
           </TableWrap>
         )}
+        <div className="border-t border-line">
+          <GrantAccessForm />
+        </div>
       </Card>
 
       {/* Revoked grants */}
@@ -128,11 +152,6 @@ export default async function AdminAdministratorsPage() {
           </TableWrap>
         </Card>
       )}
-
-      <p className="text-xs text-ink-400">
-        Grant management (create / revoke) is intentionally not available through the web UI.
-        Use a privileged database migration or a trusted CLI tool.
-      </p>
     </div>
   );
 }

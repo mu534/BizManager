@@ -18,7 +18,7 @@ import { formatDateTime } from "@components/ui/format";
 export const metadata: Metadata = { title: "Audit log" };
 export const instant = false;
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 20;
 
 export default async function AdminAuditPage({
   searchParams,
@@ -29,17 +29,43 @@ export default async function AdminAuditPage({
   const sp = await searchParams;
 
   const q = sp.q?.trim() ?? "";
+  const actor = sp.actor?.trim() ?? "";
+  const from = sp.from?.trim() ?? "";
+  const to = sp.to?.trim() ?? "";
   const page = Math.max(1, parseInt(sp.page ?? "1", 10));
 
-  const where = q
-    ? {
-        OR: [
-          { action: { contains: q, mode: "insensitive" as const } },
-          { targetType: { contains: q, mode: "insensitive" as const } },
-          { targetId: { contains: q } },
-        ],
-      }
-    : {};
+  // Resolve actor user IDs from name search
+  let actorUserIds: string[] | undefined;
+  if (actor) {
+    const matchingUsers = await prisma.user.findMany({
+      where: { name: { contains: actor, mode: "insensitive" } },
+      select: { id: true },
+    });
+    actorUserIds = matchingUsers.map((u) => u.id);
+  }
+
+  const where = {
+    ...(q
+      ? {
+          OR: [
+            { action: { contains: q, mode: "insensitive" as const } },
+            { targetType: { contains: q, mode: "insensitive" as const } },
+            { targetId: { contains: q } },
+          ],
+        }
+      : {}),
+    ...(actorUserIds !== undefined
+      ? { actorUserId: { in: actorUserIds } }
+      : {}),
+    ...(from || to
+      ? {
+          createdAt: {
+            ...(from ? { gte: new Date(from) } : {}),
+            ...(to ? { lte: new Date(to) } : {}),
+          },
+        }
+      : {}),
+  };
 
   const [total, entries] = await Promise.all([
     prisma.platformAuditLog.count({ where }),
@@ -86,6 +112,53 @@ export default async function AdminAuditPage({
         searchKey="q"
         searchPlaceholder="Filter by action, type, or target ID…"
       />
+
+      {/* Actor name + date range filters */}
+      <form method="get" className="flex flex-wrap items-center gap-3">
+        {q && <input type="hidden" name="q" value={q} />}
+        <label className="flex items-center gap-1.5 text-sm text-ink-600">
+          Actor name
+          <input
+            type="search"
+            name="actor"
+            defaultValue={actor}
+            placeholder="Search by name…"
+            className="h-8 w-44 rounded-control border border-line bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-600/40"
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-sm text-ink-600">
+          From
+          <input
+            type="date"
+            name="from"
+            defaultValue={from}
+            className="h-8 rounded-control border border-line bg-surface px-2.5 text-[13px] text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-600/40"
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-sm text-ink-600">
+          To
+          <input
+            type="date"
+            name="to"
+            defaultValue={to}
+            className="h-8 rounded-control border border-line bg-surface px-2.5 text-[13px] text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-600/40"
+          />
+        </label>
+        <button
+          type="submit"
+          className="h-8 rounded-control border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink-700 hover:bg-ink-50"
+        >
+          Apply
+        </button>
+        {(actor || from || to) && (
+          <a
+            href={`/admin/audit?${new URLSearchParams(q ? { q } : {}).toString()}`}
+            className="text-[13px] text-brand-700 hover:underline"
+          >
+            Clear filters
+          </a>
+        )}
+      </form>
 
       <Card>
         <TableWrap>

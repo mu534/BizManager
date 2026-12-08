@@ -22,7 +22,7 @@ import type { SubscriptionStatus } from "@prisma/client";
 export const metadata: Metadata = { title: "Subscriptions" };
 export const instant = false;
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 20;
 
 export default async function AdminSubscriptionsPage({
   searchParams,

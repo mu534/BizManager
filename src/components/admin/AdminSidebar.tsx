@@ -429,8 +429,44 @@ export function AdminTopBar({
       {/* Breadcrumbs slot — pages fill via their own PageHeader */}
       <div className="flex-1" />
 
-      {/* Profile + sign-out */}
+      {/* Search + Profile + sign-out */}
       <div className="flex items-center gap-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q =
+              new FormData(e.currentTarget).get("q")?.toString().trim() ?? "";
+            if (q) router.push(`/admin/search?q=${encodeURIComponent(q)}`);
+          }}
+          className="flex items-center gap-1.5"
+        >
+          <input
+            name="q"
+            type="search"
+            placeholder="Search…"
+            className="h-8 w-44 rounded-control border border-line bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-600/40"
+          />
+          <button
+            type="submit"
+            aria-label="Search"
+            className="flex h-8 w-8 items-center justify-center rounded-control border border-line bg-surface text-ink-500 hover:text-ink-900"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.35-4.35" />
+            </svg>
+          </button>
+        </form>
+
         <div className="hidden flex-col items-end leading-none sm:flex">
           <span className="text-[13px] font-medium text-ink-900">{adminName}</span>
           <span className="text-[11px] text-ink-500">
