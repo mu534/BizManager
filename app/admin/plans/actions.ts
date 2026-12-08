@@ -1,43 +1,40 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { z } from "zod";
-import { requirePlatformAdmin, updatePlanCommercials } from "@server/services/platform-admin.service";
-import { parseMoneyStrict, SaleMathError } from "@shared/sale-math";
-import { isAppError } from "@shared/errors";
+import { adminPageGuard } from "@server/auth/require-admin-page";
+import { updatePlanCommercials, type UpdatePlanInput } from "@server/services/platform-admin.service";
 import type { FormState } from "@shared/form-state";
 
-const schema = z.object({
-  planId: z.string().uuid(),
-  price: z.string(),
-  discount: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/, "Discount must be a percentage like 20 or 12.5."),
-});
+/** Called by PlanEditor (client-side direct call, non-useActionState). */
+export async function updatePlanDirectAction(input: UpdatePlanInput): Promise<void> {
+  const admin = await adminPageGuard(["SUPER_ADMIN"]);
+  await updatePlanCommercials(admin, input);
+}
 
-export async function updatePlanAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = schema.safeParse({
-    planId: formData.get("planId"),
-    price: formData.get("price"),
-    discount: formData.get("discount"),
-  });
-  if (!parsed.success) {
-    const fe = parsed.error.flatten().fieldErrors;
-    return { ok: false, message: fe.discount?.[0] ?? "Invalid request.", nonce: Date.now() };
-  }
+/** Called by PlanForm (useActionState-compatible). Reads from formData. */
+export async function updatePlanAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
   try {
-    const admin = await requirePlatformAdmin(["SUPER_ADMIN"]);
-    // Plans are priced in ETB; the price field is in birr, stored as cents.
-    const monthlyPriceMinor = parseMoneyStrict(parsed.data.price, "ETB", "Monthly price");
-    const annualDiscountBps = Math.round(Number(parsed.data.discount) * 100);
-    await updatePlanCommercials(admin, {
-      planId: parsed.data.planId,
-      monthlyPriceMinor,
-      annualDiscountBps,
-      isActive: formData.get("isActive") === "on",
-    });
-    revalidatePath("/admin/plans");
-    return { ok: true, message: "Saved.", nonce: Date.now() };
+    const planId = String(formData.get("planId") ?? "");
+    const priceStr = String(formData.get("price") ?? "0");
+    const discountStr = String(formData.get("discount") ?? "0");
+    const isActive = formData.has("isActive");
+
+    const monthlyPriceMinor = Math.round(parseFloat(priceStr) * 100);
+    const annualDiscountBps = Math.round(parseFloat(discountStr) * 100);
+
+    if (!Number.isFinite(monthlyPriceMinor) || monthlyPriceMinor < 0) {
+      return { ok: false, message: "Invalid price.", values: { price: priceStr, discount: discountStr } };
+    }
+    if (!Number.isFinite(annualDiscountBps) || annualDiscountBps < 0 || annualDiscountBps > 10000) {
+      return { ok: false, message: "Discount must be 0–100%.", values: { price: priceStr, discount: discountStr } };
+    }
+
+    const admin = await adminPageGuard(["SUPER_ADMIN"]);
+    await updatePlanCommercials(admin, { planId, monthlyPriceMinor, annualDiscountBps, isActive });
+    return { ok: true, message: "Plan updated." };
   } catch (err) {
-    if (err instanceof SaleMathError) return { ok: false, message: err.message, nonce: Date.now() };
-    return { ok: false, message: isAppError(err) ? err.message : "Something went wrong.", nonce: Date.now() };
+    return { ok: false, message: err instanceof Error ? err.message : "Failed to update plan." };
   }
 }

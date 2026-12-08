@@ -2,64 +2,97 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { adminPageGuard } from "@server/auth/require-admin-page";
 import { adminListTickets } from "@server/services/support.service";
-import { Card, EmptyState, PageHeader } from "@components/ui/primitives";
+import {
+  Card,
+  PageHeader,
+  TableWrap,
+  Table,
+  Th,
+  Td,
+  LinkTabs,
+} from "@components/ui/primitives";
+import { StatusBadge } from "@components/admin/StatusBadge";
+import { AdminEmptyState } from "@components/admin/AdminEmptyState";
 import { formatDateTime } from "@components/ui/format";
-import { StatusBadge } from "@components/support/ticket-thread";
+import type { TicketStatus } from "@shared/support-rules";
 import { isTicketStatus } from "@shared/support-rules";
 
 export const metadata: Metadata = { title: "Support" };
 export const instant = false;
 
-const FILTERS = [
-  { key: "", label: "Active" },
-  { key: "OPEN", label: "Open" },
-  { key: "IN_PROGRESS", label: "In progress" },
-  { key: "RESOLVED", label: "Resolved" },
-  { key: "CLOSED", label: "Closed" },
-] as const;
-
-export default async function AdminSupportPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  await adminPageGuard(["SUPPORT"]);
+export default async function AdminSupportPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string>>;
+}) {
+  await adminPageGuard(["SUPER_ADMIN", "SUPPORT"]);
   const sp = await searchParams;
-  const status = isTicketStatus(sp.status) ? sp.status : undefined;
-  const tickets = await adminListTickets(status);
+
+  const rawStatus = sp.status ?? "";
+  const statusFilter: TicketStatus | undefined = isTicketStatus(rawStatus)
+    ? rawStatus
+    : undefined;
+
+  const tickets = await adminListTickets(statusFilter);
+
+  const tabs = [
+    { label: "Open & in progress", href: "/admin/support", active: !statusFilter },
+    { label: "Resolved", href: "/admin/support?status=RESOLVED", active: statusFilter === "RESOLVED" },
+    { label: "Closed", href: "/admin/support?status=CLOSED", active: statusFilter === "CLOSED" },
+  ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
-        title="Support requests"
-        description="You see only what the customer wrote in the request — not their sales, stock or financial reports."
+        title="Support"
+        description="Customer support requests"
       />
-      <nav aria-label="Filter" className="flex flex-wrap gap-1">
-        {FILTERS.map((f) => (
-          <Link
-            key={f.key}
-            href={f.key ? `/admin/support?status=${f.key}` : "/admin/support"}
-            aria-current={(status ?? "") === f.key ? "true" : undefined}
-            className={`rounded-control px-3 py-1.5 text-[13px] font-medium ${(status ?? "") === f.key ? "bg-ink-900 text-white" : "border border-line-strong text-ink-700 hover:bg-ink-50"}`}
-          >
-            {f.label}
-          </Link>
-        ))}
-      </nav>
+
+      <LinkTabs items={tabs} />
+
       <Card>
-        {tickets.length === 0 ? (
-          <EmptyState title="No requests" description="Nothing matches this filter." />
-        ) : (
-          <ul className="divide-y divide-line">
-            {tickets.map((t) => (
-              <li key={t.id}>
-                <Link href={`/admin/support/${t.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-ink-50 sm:px-5">
-                  <span>
-                    <span className="block font-medium text-ink-900">{t.subject}</span>
-                    <span className="block text-xs text-ink-500">{t.businessName} · {t.createdByName} · updated {formatDateTime(t.updatedAt)}</span>
-                  </span>
-                  <StatusBadge status={t.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        <TableWrap>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Subject</Th>
+                <Th>Business</Th>
+                <Th>Opened by</Th>
+                <Th>Status</Th>
+                <Th>Last activity</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {tickets.length === 0 ? (
+                <tr>
+                  <Td colSpan={5}>
+                    <AdminEmptyState
+                      title="No tickets"
+                      description={statusFilter ? `No ${statusFilter.toLowerCase()} tickets.` : "No open tickets."}
+                    />
+                  </Td>
+                </tr>
+              ) : (
+                tickets.map((t) => (
+                  <tr key={t.id} className="hover:bg-ink-50">
+                    <Td>
+                      <Link
+                        href={`/admin/support/${t.id}`}
+                        className="font-medium text-ink-900 hover:text-brand-700 hover:underline"
+                      >
+                        {t.subject}
+                      </Link>
+                    </Td>
+                    <Td className="text-ink-600">{t.businessName ?? "—"}</Td>
+                    <Td className="text-ink-600">{t.createdByName ?? "—"}</Td>
+                    <Td><StatusBadge status={t.status} /></Td>
+                    <Td className="text-ink-500">{formatDateTime(t.updatedAt)}</Td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </Table>
+        </TableWrap>
       </Card>
     </div>
   );

@@ -1,98 +1,138 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { adminPageGuard } from "@server/auth/require-admin-page";
-import { listPendingPayments, listRecentReviewedPayments } from "@server/services/subscription-payment.service";
-import { Badge, Card, CardHeader, EmptyState, PageHeader, Table, TableWrap, Td, Th } from "@components/ui/primitives";
-import { formatDateTime, formatMoney } from "@components/ui/format";
-import { ReviewControls } from "./review-controls";
+import {
+  listPendingPayments,
+  listRecentReviewedPayments,
+} from "@server/services/subscription-payment.service";
+import {
+  Card,
+  CardHeader,
+  PageHeader,
+  TableWrap,
+  Table,
+  Th,
+  Td,
+  Badge,
+} from "@components/ui/primitives";
+import { StatusBadge } from "@components/admin/StatusBadge";
+import { AdminEmptyState } from "@components/admin/AdminEmptyState";
+import { formatDate, formatDateTime } from "@components/ui/format";
+import { PaymentActions } from "./PaymentActions";
 
 export const metadata: Metadata = { title: "Payments" };
 export const instant = false;
 
-export default async function PaymentsPage() {
-  await adminPageGuard(["FINANCE"]);
-  const [pending, reviewed] = await Promise.all([listPendingPayments(), listRecentReviewedPayments()]);
+function formatMinor(minor: number, currency: string) {
+  return `${currency} ${(minor / 100).toFixed(2)}`;
+}
+
+export default async function AdminPaymentsPage() {
+  const admin = await adminPageGuard(["SUPER_ADMIN", "FINANCE"]);
+
+  const [pending, reviewed] = await Promise.all([
+    listPendingPayments(),
+    listRecentReviewedPayments(),
+  ]);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Payment review"
-        description="Confirm each transfer against the Telebirr or bank statement before approving. Evidence views are audited."
+        title="Payments"
+        description="Manual subscription payment submissions requiring review"
       />
 
+      {/* Pending */}
       <Card>
-        <CardHeader title={`Pending (${pending.length})`} />
+        <CardHeader
+          title="Pending review"
+          description={
+            pending.length === 0
+              ? "No pending payments"
+              : `${pending.length} waiting`
+          }
+        />
         {pending.length === 0 ? (
-          <EmptyState title="Nothing to review" description="New payment submissions will appear here." />
+          <AdminEmptyState title="All clear" description="No payments are waiting for review." />
         ) : (
           <TableWrap>
             <Table>
               <thead>
                 <tr>
-                  <Th>Submitted</Th>
                   <Th>Business</Th>
                   <Th>Plan</Th>
+                  <Th>Period</Th>
+                  <Th>Method</Th>
+                  <Th>Reference</Th>
                   <Th align="right">Amount</Th>
-                  <Th>Method / reference</Th>
-                  <Th>Receipt</Th>
-                  <Th>Decision</Th>
+                  <Th>Submitted</Th>
+                  <Th>By</Th>
+                  {admin.role !== "SUPPORT" && <Th>Actions</Th>}
                 </tr>
               </thead>
               <tbody>
-                {pending.map((p) => {
-                  const amount = formatMoney(p.amountMinor, p.currency);
-                  return (
-                    <tr key={p.id} className="align-top">
-                      <Td>{formatDateTime(p.createdAt)}</Td>
+                {pending.map((p) => (
+                  <tr key={p.id} className="hover:bg-ink-50">
+                    <Td>
+                      <Link
+                        href={`/admin/businesses/${p.business.id}`}
+                        className="font-medium text-ink-900 hover:text-brand-700 hover:underline"
+                      >
+                        {p.business.name}
+                      </Link>
+                    </Td>
+                    <Td>{p.plan.displayName}</Td>
+                    <Td>{p.billingPeriod.toLowerCase()}</Td>
+                    <Td>
+                      <Badge tone="neutral">
+                        {p.method.replace("_", " ").toLowerCase()}
+                      </Badge>
+                    </Td>
+                    <Td className="font-mono text-xs">{p.reference}</Td>
+                    <Td align="right" className="font-semibold tabular-nums">
+                      {formatMinor(p.amountMinor, p.currency)}
+                    </Td>
+                    <Td className="text-ink-500">{formatDate(p.createdAt)}</Td>
+                    <Td className="text-ink-600">{p.submittedBy.name}</Td>
+                    {admin.role !== "SUPPORT" && (
                       <Td>
-                        <span className="font-medium text-ink-900">{p.business.name}</span>
-                        <span className="block text-xs text-ink-500">{p.submittedBy.email ?? p.submittedBy.name}</span>
+                        <PaymentActions paymentId={p.id} />
                       </Td>
-                      <Td>{p.plan.displayName} · {p.billingPeriod === "YEARLY" ? "Yearly" : "Monthly"}</Td>
-                      <Td align="right">{amount}</Td>
-                      <Td>
-                        {p.method === "TELEBIRR" ? "Telebirr" : "Bank"}
-                        <span className="block font-mono text-xs text-ink-600">{p.reference}</span>
-                      </Td>
-                      <Td>
-                        <a href={`/api/payments/${p.id}/evidence`} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">
-                          Open receipt
-                        </a>
-                      </Td>
-                      <Td>
-                        <ReviewControls
-                          paymentId={p.id}
-                          summary={`${p.business.name} — ${p.plan.displayName} (${p.billingPeriod.toLowerCase()}), ${amount}, ref ${p.reference}.`}
-                        />
-                      </Td>
-                    </tr>
-                  );
-                })}
+                    )}
+                  </tr>
+                ))}
               </tbody>
             </Table>
           </TableWrap>
         )}
       </Card>
 
+      {/* Recently reviewed */}
       <Card>
-        <CardHeader title="Recently reviewed" />
+        <CardHeader title="Recently reviewed" description="Last 25 decisions" />
         {reviewed.length === 0 ? (
-          <p className="px-4 py-5 text-sm text-ink-500 sm:px-5">No reviewed payments yet.</p>
+          <p className="px-5 py-5 text-sm text-ink-500">No reviewed payments yet.</p>
         ) : (
           <TableWrap>
             <Table>
               <thead>
-                <tr><Th>Reviewed</Th><Th>Business</Th><Th>Plan</Th><Th align="right">Amount</Th><Th>Outcome</Th></tr>
+                <tr>
+                  <Th>Business</Th>
+                  <Th>Plan</Th>
+                  <Th>Status</Th>
+                  <Th>Reviewed</Th>
+                </tr>
               </thead>
               <tbody>
                 {reviewed.map((p) => (
-                  <tr key={p.id}>
-                    <Td>{p.reviewedAt ? formatDateTime(p.reviewedAt) : "—"}</Td>
-                    <Td>{p.business.name}</Td>
-                    <Td>{p.plan.displayName}</Td>
-                    <Td align="right">{formatMoney(p.amountMinor, p.currency)}</Td>
+                  <tr key={p.id} className="hover:bg-ink-50">
                     <Td>
-                      <Badge tone={p.status === "APPROVED" ? "success" : "danger"}>{p.status === "APPROVED" ? "Approved" : "Rejected"}</Badge>
-                      {p.rejectionReason && <span className="mt-1 block text-xs text-ink-500">{p.rejectionReason}</span>}
+                      <span className="font-medium text-ink-900">{p.business.name}</span>
+                    </Td>
+                    <Td>{p.plan.displayName}</Td>
+                    <Td><StatusBadge status={p.status} /></Td>
+                    <Td className="text-ink-500">
+                      {p.reviewedAt ? formatDateTime(p.reviewedAt) : "—"}
                     </Td>
                   </tr>
                 ))}
