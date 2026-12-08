@@ -1,65 +1,61 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@components/ui/button";
 import { ConfirmActionDialog } from "@components/admin/ConfirmActionDialog";
-import { setUserStatusAction } from "./actions";
-import type { UserStatus } from "@prisma/client";
+import { suspendUser, reactivateUser } from "./actions";
 
 interface UserStatusActionsProps {
   userId: string;
-  currentStatus: UserStatus;
-  adminUserId: string;
+  currentStatus: "ACTIVE" | "SUSPENDED" | "DELETED";
 }
 
-export function UserStatusActions({ userId, currentStatus, adminUserId: _adminUserId }: UserStatusActionsProps) {
-  const router = useRouter();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [targetStatus, setTargetStatus] = useState<"ACTIVE" | "SUSPENDED">("SUSPENDED");
-
-  function openSuspend() {
-    setTargetStatus("SUSPENDED");
-    setDialogOpen(true);
-  }
-
-  function openReactivate() {
-    setTargetStatus("ACTIVE");
-    setDialogOpen(true);
-  }
-
-  async function handleConfirm(reason: string) {
-    await setUserStatusAction(userId, targetStatus, reason);
-    setDialogOpen(false);
-    router.refresh();
-  }
+export function UserStatusActions({ userId, currentStatus }: UserStatusActionsProps) {
+  const [dialog, setDialog] = useState<"suspend" | "reactivate" | null>(null);
 
   if (currentStatus === "DELETED") return null;
 
+  async function handleConfirm(reason: string) {
+    if (dialog === "suspend") {
+      await suspendUser(userId, reason);
+    } else if (dialog === "reactivate") {
+      await reactivateUser(userId, reason);
+    }
+    setDialog(null);
+  }
+
   return (
     <>
-      {currentStatus === "ACTIVE" ? (
-        <Button variant="danger" size="sm" onClick={openSuspend}>
-          Suspend
-        </Button>
-      ) : currentStatus === "SUSPENDED" ? (
-        <Button variant="secondary" size="sm" onClick={openReactivate}>
-          Reactivate
-        </Button>
-      ) : null}
+      <div className="flex gap-2">
+        {currentStatus === "ACTIVE" && (
+          <Button variant="danger" onClick={() => setDialog("suspend")}>
+            Suspend user
+          </Button>
+        )}
+        {currentStatus === "SUSPENDED" && (
+          <Button variant="primary" onClick={() => setDialog("reactivate")}>
+            Reactivate user
+          </Button>
+        )}
+      </div>
 
       <ConfirmActionDialog
-        open={dialogOpen}
-        title={targetStatus === "SUSPENDED" ? "Suspend user?" : "Reactivate user?"}
-        description={
-          targetStatus === "SUSPENDED"
-            ? "The user will be unable to sign in. Their business data is not removed."
-            : "The user will regain access to sign in and their business memberships."
-        }
+        open={dialog === "suspend"}
+        title="Suspend user"
+        description="The user will not be able to sign in. This takes effect at their next DB-verified request."
         requireReason
-        reasonLabel="Reason (required)"
+        reasonLabel="Reason for suspension"
         onConfirm={handleConfirm}
-        onCancel={() => setDialogOpen(false)}
+        onCancel={() => setDialog(null)}
+      />
+      <ConfirmActionDialog
+        open={dialog === "reactivate"}
+        title="Reactivate user"
+        description="The user's access will be restored."
+        requireReason
+        reasonLabel="Reason for reactivation"
+        onConfirm={handleConfirm}
+        onCancel={() => setDialog(null)}
       />
     </>
   );

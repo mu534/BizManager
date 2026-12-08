@@ -1,21 +1,23 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { adminPageGuard } from "@server/auth/require-admin-page";
 import { prisma } from "@server/db/prisma";
-import { decideAccess } from "@shared/subscription-access";
 import {
+  Badge,
   Card,
   CardHeader,
   PageHeader,
-  Badge,
-  Alert,
+  TableWrap,
+  Table,
+  Th,
+  Td,
 } from "@components/ui/primitives";
 import { StatusBadge } from "@components/admin/StatusBadge";
-import { formatDate, formatDateTime } from "@components/ui/format";
+import { formatDate, formatDateTime, formatMoney } from "@components/ui/format";
 import { BusinessStatusActions } from "./BusinessStatusActions";
 
-export const metadata: Metadata = { title: "Business profile" };
+export const metadata: Metadata = { title: "Business detail" };
 export const instant = false;
 
 export default async function AdminBusinessDetailPage({
@@ -23,235 +25,311 @@ export default async function AdminBusinessDetailPage({
 }: {
   params: Promise<{ businessId: string }>;
 }) {
-  const admin = await adminPageGuard(["SUPER_ADMIN"]);
+  await adminPageGuard(["SUPER_ADMIN"]);
   const { businessId } = await params;
 
-  const biz = await prisma.business.findUnique({
+  const business = await prisma.business.findUnique({
     where: { id: businessId },
-    select: {
-      id: true,
-      name: true,
-      businessType: true,
-      country: true,
-      currency: true,
-      phone: true,
-      email: true,
-      address: true,
-      status: true,
-      createdAt: true,
-      updatedAt: true,
-      subscription: {
-        select: {
-          status: true,
-          billingPeriod: true,
-          currentPeriodStart: true,
-          currentPeriodEnd: true,
-          trialEndsAt: true,
-          cancelledAt: true,
-          plan: { select: { name: true, displayName: true } },
-        },
-      },
+    include: {
       members: {
-        orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          role: true,
-          status: true,
-          user: { select: { id: true, name: true, email: true, status: true } },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
         },
+        orderBy: { createdAt: "asc" },
       },
       branches: {
         where: { status: { not: "DELETED" } },
-        select: { id: true, name: true, status: true, isDefault: true },
+        orderBy: { isDefault: "desc" },
       },
-      _count: {
-        select: { members: true, branches: true },
+      subscription: {
+        include: { plan: true },
+      },
+      subscriptionPayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        include: {
+          plan: true,
+          submittedBy: { select: { name: true } },
+        },
+      },
+      supportTickets: {
+        where: { status: { in: ["OPEN", "IN_PROGRESS"] } },
+        take: 5,
+        orderBy: { updatedAt: "desc" },
       },
     },
   });
 
-  if (!biz) notFound();
-
-  const now = new Date();
-  const access = decideAccess(biz.subscription, biz.status !== "ACTIVE", now);
-
-  const owner = biz.members.find((m) => m.role === "OWNER");
-
-  const recentAudit = await prisma.platformAuditLog.findMany({
-    where: { businessId },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-    select: { id: true, action: true, actorUserId: true, createdAt: true, metadata: true },
-  });
+  if (!business) notFound();
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
-        title={biz.name}
-        description={`${biz.businessType} · ${biz.country}`}
+        title={business.name}
         breadcrumbs={[
           { label: "Businesses", href: "/admin/businesses" },
-          { label: biz.name },
+          { label: business.name },
         ]}
         actions={
-          admin.role === "SUPER_ADMIN" ? (
-            <BusinessStatusActions
-              businessId={biz.id}
-              currentStatus={biz.status}
-            />
-          ) : undefined
+          <BusinessStatusActions
+            businessId={business.id}
+            currentStatus={business.status}
+          />
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Business overview */}
-        <Card className="p-4 space-y-3">
-          <p className="text-[13px] font-semibold text-ink-500 uppercase tracking-wide">Overview</p>
-          <dl className="space-y-2 text-sm">
-            <Row label="Status"><StatusBadge status={biz.status} /></Row>
-            <Row label="Access">
-              <Badge
-                tone={
-                  access.state === "ACTIVE"
-                    ? "success"
-                    : access.state === "GRACE"
-                    ? "warning"
-                    : "danger"
-                }
-              >
-                {access.state.replace("_", " ").toLowerCase()}
-              </Badge>
-            </Row>
-            <Row label="Currency">{biz.currency}</Row>
-            <Row label="Phone">{biz.phone ?? "—"}</Row>
-            <Row label="Email">{biz.email ?? "—"}</Row>
-            <Row label="Address">{biz.address ?? "—"}</Row>
-            <Row label="Registered">{formatDate(biz.createdAt)}</Row>
-          </dl>
-        </Card>
-
-        {/* Subscription */}
-        <Card className="p-4 space-y-3">
-          <p className="text-[13px] font-semibold text-ink-500 uppercase tracking-wide">Subscription</p>
-          {biz.subscription ? (
-            <dl className="space-y-2 text-sm">
-              <Row label="Plan">{biz.subscription.plan.displayName}</Row>
-              <Row label="Sub status"><StatusBadge status={biz.subscription.status} /></Row>
-              {biz.subscription.billingPeriod && (
-                <Row label="Billing">{biz.subscription.billingPeriod.toLowerCase()}</Row>
-              )}
-              <Row label="Period start">{formatDate(biz.subscription.currentPeriodStart)}</Row>
-              <Row label="Period end">{formatDate(biz.subscription.currentPeriodEnd)}</Row>
-              {biz.subscription.trialEndsAt && (
-                <Row label="Trial ends">{formatDate(biz.subscription.trialEndsAt)}</Row>
-              )}
-              {biz.subscription.cancelledAt && (
-                <Row label="Cancelled">{formatDate(biz.subscription.cancelledAt)}</Row>
-              )}
-            </dl>
-          ) : (
-            <p className="text-sm text-ink-500">No subscription.</p>
-          )}
-          <Link
-            href={`/admin/payments?business=${encodeURIComponent(biz.name)}`}
-            className="text-xs font-medium text-brand-700 hover:underline"
-          >
-            View payment history →
-          </Link>
-        </Card>
-
-        {/* Branches */}
-        <Card className="p-4 space-y-3">
-          <p className="text-[13px] font-semibold text-ink-500 uppercase tracking-wide">
-            Branches ({biz._count.branches})
-          </p>
-          {biz.branches.length === 0 ? (
-            <p className="text-sm text-ink-500">No branches.</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {biz.branches.map((br) => (
-                <li key={br.id} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="font-medium text-ink-800">
-                    {br.name}
-                    {br.isDefault && (
-                      <Badge tone="neutral" className="ml-1.5 text-[10px]">default</Badge>
-                    )}
-                  </span>
-                  <StatusBadge status={br.status} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+      {/* Business info */}
+      <Card>
+        <CardHeader title="Business information" />
+        <dl className="divide-y divide-line text-sm">
+          <div className="grid grid-cols-3 gap-4 px-5 py-3">
+            <dt className="font-medium text-ink-500">Name</dt>
+            <dd className="col-span-2 text-ink-900">{business.name}</dd>
+          </div>
+          <div className="grid grid-cols-3 gap-4 px-5 py-3">
+            <dt className="font-medium text-ink-500">Type</dt>
+            <dd className="col-span-2 text-ink-900">{business.businessType}</dd>
+          </div>
+          <div className="grid grid-cols-3 gap-4 px-5 py-3">
+            <dt className="font-medium text-ink-500">Country</dt>
+            <dd className="col-span-2 text-ink-900">{business.country}</dd>
+          </div>
+          <div className="grid grid-cols-3 gap-4 px-5 py-3">
+            <dt className="font-medium text-ink-500">Currency</dt>
+            <dd className="col-span-2 text-ink-900">{business.currency}</dd>
+          </div>
+          <div className="grid grid-cols-3 gap-4 px-5 py-3">
+            <dt className="font-medium text-ink-500">Status</dt>
+            <dd className="col-span-2">
+              <StatusBadge status={business.status} />
+            </dd>
+          </div>
+          <div className="grid grid-cols-3 gap-4 px-5 py-3">
+            <dt className="font-medium text-ink-500">Registered</dt>
+            <dd className="col-span-2 text-ink-900">{formatDateTime(business.createdAt)}</dd>
+          </div>
+        </dl>
+      </Card>
 
       {/* Members */}
       <Card>
         <CardHeader
-          title="Team members"
-          description={`${biz._count.members} member${biz._count.members === 1 ? "" : "s"}`}
+          title="Members"
+          description={`${business.members.length} member${business.members.length === 1 ? "" : "s"}`}
         />
-        <ul className="divide-y divide-line">
-          {biz.members.map((m) => (
-            <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-3">
-              <div className="min-w-0">
-                <Link
-                  href={`/admin/users/${m.user.id}`}
-                  className="text-sm font-medium text-ink-900 hover:text-brand-700 hover:underline"
-                >
-                  {m.user.name}
-                </Link>
-                <p className="text-xs text-ink-500">{m.user.email ?? "—"}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Badge tone="neutral" className="capitalize">{m.role.toLowerCase()}</Badge>
-                <StatusBadge status={m.status} />
-                <StatusBadge status={m.user.status} />
-              </div>
-            </li>
-          ))}
-        </ul>
+        {business.members.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-ink-500">No members.</p>
+        ) : (
+          <TableWrap>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>Email</Th>
+                  <Th>Role</Th>
+                  <Th>Member status</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {business.members.map((m) => (
+                  <tr key={m.id} className="hover:bg-ink-50">
+                    <Td>
+                      <Link
+                        href={`/admin/users/${m.user.id}`}
+                        className="font-medium text-ink-900 hover:text-brand-700 hover:underline"
+                      >
+                        {m.user.name}
+                      </Link>
+                    </Td>
+                    <Td className="text-ink-600">{m.user.email ?? "—"}</Td>
+                    <Td className="text-ink-700">
+                      {m.role.charAt(0) + m.role.slice(1).toLowerCase()}
+                    </Td>
+                    <Td>
+                      <StatusBadge status={m.status} />
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
       </Card>
 
-      {/* Recent audit events */}
-      {recentAudit.length > 0 && (
-        <Card>
-          <CardHeader
-            title="Recent platform audit events"
-            action={
-              <Link href="/admin/audit" className="text-xs font-medium text-brand-700 hover:underline">
-                Full audit log →
-              </Link>
-            }
-          />
-          <ul className="divide-y divide-line text-sm">
-            {recentAudit.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
-                <span className="font-mono text-xs text-ink-700">{e.action}</span>
-                <span className="text-xs text-ink-500">{formatDateTime(e.createdAt)}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      {/* Branches */}
+      <Card>
+        <CardHeader
+          title="Branches"
+          description={`${business.branches.length} active branch${business.branches.length === 1 ? "" : "es"}`}
+        />
+        {business.branches.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-ink-500">No active branches.</p>
+        ) : (
+          <TableWrap>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>Status</Th>
+                  <Th>Default</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {business.branches.map((b) => (
+                  <tr key={b.id} className="hover:bg-ink-50">
+                    <Td className="font-medium text-ink-900">{b.name}</Td>
+                    <Td>
+                      <StatusBadge status={b.status} />
+                    </Td>
+                    <Td>
+                      {b.isDefault ? (
+                        <Badge tone="brand">Default</Badge>
+                      ) : (
+                        <span className="text-ink-400">—</span>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </Card>
 
-      {biz.status === "SUSPENDED" && (
-        <Alert tone="warning" title="Business suspended">
-          Members cannot record transactions while this business is suspended.
-          {owner && (
-            <> Owner: <Link href={`/admin/users/${owner.user.id}`} className="underline">{owner.user.name}</Link>.</>
-          )}
-        </Alert>
-      )}
-    </div>
-  );
-}
+      {/* Subscription */}
+      <Card>
+        <CardHeader title="Subscription" />
+        {business.subscription ? (
+          <dl className="divide-y divide-line text-sm">
+            <div className="grid grid-cols-3 gap-4 px-5 py-3">
+              <dt className="font-medium text-ink-500">Plan</dt>
+              <dd className="col-span-2 text-ink-900">
+                {business.subscription.plan.displayName}
+              </dd>
+            </div>
+            <div className="grid grid-cols-3 gap-4 px-5 py-3">
+              <dt className="font-medium text-ink-500">Status</dt>
+              <dd className="col-span-2">
+                <StatusBadge status={business.subscription.status} />
+              </dd>
+            </div>
+            <div className="grid grid-cols-3 gap-4 px-5 py-3">
+              <dt className="font-medium text-ink-500">Billing period</dt>
+              <dd className="col-span-2 text-ink-900">
+                {business.subscription.billingPeriod
+                  ? business.subscription.billingPeriod.charAt(0) +
+                    business.subscription.billingPeriod.slice(1).toLowerCase()
+                  : "—"}
+              </dd>
+            </div>
+            <div className="grid grid-cols-3 gap-4 px-5 py-3">
+              <dt className="font-medium text-ink-500">Period start</dt>
+              <dd className="col-span-2 text-ink-900">
+                {formatDate(business.subscription.currentPeriodStart)}
+              </dd>
+            </div>
+            <div className="grid grid-cols-3 gap-4 px-5 py-3">
+              <dt className="font-medium text-ink-500">Period end</dt>
+              <dd className="col-span-2 text-ink-900">
+                {formatDate(business.subscription.currentPeriodEnd)}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="px-5 py-4 text-sm text-ink-500">—</p>
+        )}
+      </Card>
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex justify-between gap-2">
-      <dt className="text-ink-500">{label}</dt>
-      <dd className="text-right font-medium text-ink-900">{children}</dd>
+      {/* Last 5 payments */}
+      <Card>
+        <CardHeader title="Recent payments" description="Last 5 subscription payments" />
+        {business.subscriptionPayments.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-ink-500">No payments recorded.</p>
+        ) : (
+          <TableWrap>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Plan</Th>
+                  <Th>Period</Th>
+                  <Th align="right">Amount</Th>
+                  <Th>Status</Th>
+                  <Th>Submitted by</Th>
+                  <Th>Submitted</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {business.subscriptionPayments.map((p) => (
+                  <tr key={p.id} className="hover:bg-ink-50">
+                    <Td className="text-ink-900">{p.plan.displayName}</Td>
+                    <Td className="text-ink-600">
+                      {p.billingPeriod.charAt(0) +
+                        p.billingPeriod.slice(1).toLowerCase()}
+                    </Td>
+                    <Td align="right" className="text-ink-900">
+                      {formatMoney(p.amountMinor, p.currency)}
+                    </Td>
+                    <Td>
+                      <StatusBadge status={p.status} />
+                    </Td>
+                    <Td className="text-ink-600">{p.submittedBy.name}</Td>
+                    <Td className="text-ink-500">{formatDate(p.createdAt)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </Card>
+
+      {/* Open support tickets */}
+      <Card>
+        <CardHeader
+          title="Open support tickets"
+          description="Open and in-progress tickets"
+          action={
+            <Link
+              href="/admin/support"
+              className="text-xs font-medium text-brand-700 hover:underline"
+            >
+              All tickets →
+            </Link>
+          }
+        />
+        {business.supportTickets.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-ink-500">No open tickets.</p>
+        ) : (
+          <TableWrap>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Subject</Th>
+                  <Th>Status</Th>
+                  <Th>Last updated</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {business.supportTickets.map((t) => (
+                  <tr key={t.id} className="hover:bg-ink-50">
+                    <Td>
+                      <Link
+                        href={`/admin/support/${t.id}`}
+                        className="font-medium text-ink-900 hover:text-brand-700 hover:underline"
+                      >
+                        {t.subject}
+                      </Link>
+                    </Td>
+                    <Td>
+                      <StatusBadge status={t.status} />
+                    </Td>
+                    <Td className="text-ink-500">{formatDateTime(t.updatedAt)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </Card>
     </div>
   );
 }
