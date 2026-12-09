@@ -90,6 +90,9 @@ export default async function AdminSupportPage({
     params.set("page", String(p));
     return `/admin/support?${params.toString()}`;
   }
+  const pages = Math.ceil(total / PAGE_SIZE);
+  const prevHref = page > 1 ? hrefFor(page - 1) : undefined;
+  const nextHref = page < pages ? hrefFor(page + 1) : undefined;
 
   const tabs = [
     {
@@ -213,7 +216,8 @@ export default async function AdminSupportPage({
           page={page}
           pageSize={PAGE_SIZE}
           total={total}
-          hrefFor={hrefFor}
+          prevHref={prevHref}
+          nextHref={nextHref}
         />
       </Card>
     </div>
