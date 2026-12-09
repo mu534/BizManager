@@ -98,6 +98,9 @@ export default async function AdminPaymentsPage({
     params.set("page", String(p));
     return `/admin/payments?${params.toString()}`;
   }
+  const reviewedPages = Math.ceil(reviewedTotal / PAGE_SIZE);
+  const prevHref = page > 1 ? hrefFor(page - 1) : undefined;
+  const nextHref = page < reviewedPages ? hrefFor(page + 1) : undefined;
 
   return (
     <div className="space-y-6">
@@ -291,7 +294,7 @@ export default async function AdminPaymentsPage({
             </Table>
           </TableWrap>
         )}
-        <Pagination page={page} pageSize={PAGE_SIZE} total={reviewedTotal} hrefFor={hrefFor} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={reviewedTotal} prevHref={prevHref} nextHref={nextHref} />
       </Card>
     </div>
   );

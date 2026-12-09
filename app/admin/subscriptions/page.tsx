@@ -71,6 +71,9 @@ export default async function AdminSubscriptionsPage({
     params.set("page", String(p));
     return `/admin/subscriptions?${params.toString()}`;
   }
+  const pages = Math.ceil(total / PAGE_SIZE);
+  const prevHref = page > 1 ? hrefFor(page - 1) : undefined;
+  const nextHref = page < pages ? hrefFor(page + 1) : undefined;
 
   return (
     <div className="space-y-4">
@@ -158,7 +161,7 @@ export default async function AdminSubscriptionsPage({
             </tbody>
           </Table>
         </TableWrap>
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} hrefFor={hrefFor} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} prevHref={prevHref} nextHref={nextHref} />
       </Card>
     </div>
   );

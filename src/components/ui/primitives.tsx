@@ -132,18 +132,35 @@ export function Td({ className, align, ...rest }: TdHTMLAttributes<HTMLTableCell
 }
 
 // ─── Pagination (link based; works in server components) ─
-export function Pagination({ page, pageSize, total, hrefFor }: { page: number; pageSize: number; total: number; hrefFor: (page: number) => string }) {
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  hrefFor,
+  prevHref,
+  nextHref,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  /** Use prevHref/nextHref when this component shares a render tree with client components to avoid passing a function across the server/client boundary. */
+  hrefFor?: (page: number) => string;
+  prevHref?: string;
+  nextHref?: string;
+}) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (pages <= 1) return null;
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   const link = "inline-flex h-8 items-center rounded-control border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink-800 hover:bg-ink-50";
+  const prev = prevHref ?? hrefFor?.(page - 1);
+  const next = nextHref ?? hrefFor?.(page + 1);
   return (
     <nav aria-label="Pagination" className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-[13px] text-ink-600 sm:px-5">
       <span>{from}–{to} of {total}</span>
       <span className="flex gap-2">
-        {page > 1 ? <Link className={link} href={hrefFor(page - 1)} rel="prev">Previous</Link> : <span className={cn(link, "pointer-events-none opacity-40")} aria-disabled="true">Previous</span>}
-        {page < pages ? <Link className={link} href={hrefFor(page + 1)} rel="next">Next</Link> : <span className={cn(link, "pointer-events-none opacity-40")} aria-disabled="true">Next</span>}
+        {page > 1 && prev ? <Link className={link} href={prev} rel="prev">Previous</Link> : <span className={cn(link, "pointer-events-none opacity-40")} aria-disabled="true">Previous</span>}
+        {page < pages && next ? <Link className={link} href={next} rel="next">Next</Link> : <span className={cn(link, "pointer-events-none opacity-40")} aria-disabled="true">Next</span>}
       </span>
     </nav>
   );
