@@ -27,12 +27,17 @@ function createAdminApp(): App {
     // Handle cases where the newlines are escaped as literal \n strings.
     .replace(/\\n/g, "\n");
 
+  const storageBucket =
+    process.env.FIREBASE_STORAGE_BUCKET ||
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+
   return initializeApp({
     credential: cert({
       projectId: getRequiredServerEnv("FIREBASE_PROJECT_ID"),
       clientEmail: getRequiredServerEnv("FIREBASE_CLIENT_EMAIL"),
       privateKey,
     }),
+    ...(storageBucket ? { storageBucket } : {}),
   });
 }
 
