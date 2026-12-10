@@ -285,6 +285,7 @@ export default async function AdminSubscriptionsPage({
             {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
             {billingFilter && <input type="hidden" name="billing" value={billingFilter} />}
             {accessFilter && <input type="hidden" name="access" value={accessFilter} />}
+            {expiringFilter && <input type="hidden" name="expiring" value="1" />}
             <input
               type="text"
               name="plan"
