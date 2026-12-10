@@ -279,6 +279,26 @@ export default async function AdminSubscriptionsPage({
               },
             ]}
           />
+          {/* Plan filter */}
+          <form method="get" className="flex items-center gap-1.5">
+            {q && <input type="hidden" name="q" value={q} />}
+            {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
+            {billingFilter && <input type="hidden" name="billing" value={billingFilter} />}
+            {accessFilter && <input type="hidden" name="access" value={accessFilter} />}
+            <input
+              type="text"
+              name="plan"
+              defaultValue={planFilter}
+              placeholder="Plan name…"
+              className="h-9 w-36 min-w-0 rounded-control border border-line-strong bg-surface px-2.5 text-[13px] text-ink-900 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
+            />
+            <button
+              type="submit"
+              className="h-9 rounded-control border border-line-strong bg-surface px-2.5 text-[13px] font-medium text-ink-700 hover:bg-ink-50"
+            >
+              Apply
+            </button>
+          </form>
           {/* Expiring soon toggle */}
           <Link
             href={
@@ -367,7 +387,10 @@ export default async function AdminSubscriptionsPage({
                     const daysLeft = daysUntil(s.currentPeriodEnd, now);
                     const graceDaysLeft = daysUntil(s.graceEndsAt, now);
                     return (
-                      <tr key={s.id} className="hover:bg-ink-50">
+                      <tr key={s.id} className={s.isExpiringSoon
+                          ? "bg-warning-50/60 hover:bg-warning-50"
+                          : "hover:bg-ink-50"
+                        }>
                         <Td>
                           <Link
                             href={`/admin/businesses/${s.business.id}`}

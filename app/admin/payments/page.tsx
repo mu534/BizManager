@@ -216,26 +216,6 @@ export default async function AdminPaymentsPage({
           <FilterBar
             searchKey="q"
             searchPlaceholder="Business name…"
-            selects={[]}
-            className="contents"
-          />
-          {/* Reference search */}
-          <form method="get" className="contents">
-            {q && <input type="hidden" name="q" value={q} />}
-            {method && <input type="hidden" name="method" value={method} />}
-            {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
-            {from && <input type="hidden" name="from" value={from} />}
-            {to && <input type="hidden" name="to" value={to} />}
-            <input
-              type="search"
-              name="ref"
-              defaultValue={ref}
-              placeholder="Reference…"
-              className="h-9 w-36 min-w-0 rounded-control border border-line-strong bg-surface px-2.5 text-[13px] text-ink-900 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
-            />
-          </form>
-          <FilterBar
-            searchKey="__unused__"
             selects={[
               {
                 key: "method",
@@ -255,14 +235,19 @@ export default async function AdminPaymentsPage({
                 ],
               },
             ]}
-            className="contents"
           />
-          {/* Date range */}
+          {/* Reference + date range */}
           <form method="get" className="flex items-center gap-1.5">
             {q && <input type="hidden" name="q" value={q} />}
-            {ref && <input type="hidden" name="ref" value={ref} />}
             {method && <input type="hidden" name="method" value={method} />}
             {statusFilter && <input type="hidden" name="status" value={statusFilter} />}
+            <input
+              type="search"
+              name="ref"
+              defaultValue={ref}
+              placeholder="Reference…"
+              className="h-9 w-36 min-w-0 rounded-control border border-line-strong bg-surface px-2.5 text-[13px] text-ink-900 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25"
+            />
             <input
               type="date"
               name="from"
